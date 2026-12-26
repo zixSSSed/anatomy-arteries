@@ -136,6 +136,8 @@ function Phone({ onSheet }) {
   const mode = useStore(s => s.mode), scheme = schemeOf(useStore(s => s.scheme)), sel = useStore(s => s.sel), poster = useStore(s => s.poster), flow = useStore(s => s.flow), view = useStore(s => s.view), busy = useStore(s => s.busy) && mode === 'practice'
   const [tab, setTab] = useState('legend'), [pop, setPop] = useState(null), [snap, setSnap] = useState('peek')
   useEffect(() => { if (sel) { setSnap(s => (s === 'peek' ? 'half' : s)); setPop(null) } }, [sel])
+  const popBox = useRef(null)
+  useEffect(() => { ref.stage?.setFloor(popBox.current ? popBox.current.offsetHeight + 8 : 0); return () => ref.stage?.setFloor(0) }, [pop])
   useEffect(() => { if (mode === 'practice') setSnap('tall') }, [mode])
   const pick = t => { t === 'practice' ? setMode('practice') : setMode('atlas'); setTab(t); if (sel) clear(); setSnap(t === 'legend' ? 'half' : 'tall'); setPop(null) }
   const at = mode === 'practice' ? 'practice' : tab === 'practice' ? 'legend' : tab
@@ -143,7 +145,7 @@ function Phone({ onSheet }) {
   return (
     <>
       <header className="mtop">
-        <h1>{mode === 'practice' ? 'Практика' : scheme.title}</h1>
+        <h1>{mode === 'practice' ? 'Практика' : scheme.short ?? scheme.title}</h1>
         {mode === 'atlas' && scheme.poster && <PosterButton scheme={scheme} short />}
         <span className="grow" />
         <IconButton icon={Find} label="Поиск" onClick={() => set({ search: true })} />
@@ -154,7 +156,7 @@ function Phone({ onSheet }) {
       <Sheet snap={snap} setSnap={setSnap} onHeight={onSheet} above={mode === 'atlas' && (
         <div className="mtools">
           {pop && (
-            <div className="pop">
+            <div className="pop" ref={popBox}>
               {pop === 'layers' && <><LayerToggles /><LabelsButton compact /></>}
               {pop === 'explode' && <Explode />}
               {pop === 'views' && <div className="views">{scheme.views.map((v, i) => <button key={v.name} type="button" aria-pressed={i === view} onClick={() => setView(i)}>{v.name}</button>)}</div>}

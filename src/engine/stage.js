@@ -33,6 +33,7 @@ export class Stage {
     this.shared = makeShared()
     this.labels = new Labels(overlay, l => this.cb.onSelect({ id: l.id, side: l.side3 ?? '', to: l.to, from: 'label' }))
     this.insets = { l: 0, t: 0, r: 0, b: 0 }
+    this.floor = 0 // сколько снизу занято открытой панелью: номера её обходят
     this.shift = [0, 0]
     this.layers = { bone: true, muscle: false, organ: true, outline: false, through: false }
     this.hidden = new Set()
@@ -281,6 +282,8 @@ export class Stage {
     void W; void H
     this.wake()
   }
+
+  setFloor(px) { this.floor = px; this.wake() }
 
   distFor(w, h) {
     const { l, r, t, b } = this.insets, compact = this.W < 760, side = compact ? 40 : this.labels.names ? Math.min(210, this.labels.colW + 40) : 70
@@ -538,7 +541,7 @@ export class Stage {
       return v.z > 1 || x < i.l - 6 || x > W - i.r + 6 || y < i.t - 4 || y > H - i.b + 4 ? null : [x, y]
     })
     const half = (this.scheme.views[0].w / 2 + 14) / (this.shared.uPx.value * 1000), cx = W / 2 + this.shift[0]
-    const free = { ml: cx - half, mr: cx + half, l: i.l + (compact ? 10 : 16), r: W - i.r - (compact ? 10 : 16), t: i.t + 8, b: H - i.b - 8 }
+    const free = { ml: cx - half, mr: cx + half, l: i.l + (compact ? 10 : 16), r: W - i.r - (compact ? 10 : 16), t: i.t + 8, b: H - i.b - 8 - this.floor }
     if (!this.labels.layout(P, free, this.snap, compact)) this.wake()
     this.snap = false
   }

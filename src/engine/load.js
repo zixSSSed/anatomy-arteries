@@ -3,28 +3,36 @@ import { MeshoptDecoder } from 'meshoptimizer/decoder'
 
 const BASE = import.meta.env.BASE_URL + 'data/'
 
-async function fetchBytes(file, onBytes) {
-  const res = await fetch(`${BASE}${file}?v=${__V__}`)
-  if (!res.ok) throw new Error(`${file}: ${res.status}`)
-  if (!res.body || !onBytes) return new Uint8Array(await res.arrayBuffer())
-  const reader = res.body.getReader()
-  const parts = []
-  let n = 0
-  for (;;) {
-    const { done, value } = await reader.read()
-    if (done) break
-    parts.push(value)
-    n += value.length
-    onBytes(value.length)
+/** Три попытки: на мобильной связи отдельный файл иногда обрывается. */
+async function retry(job) {
+  for (let i = 1; ; i++) {
+    try { return await job() } catch (e) { if (i === 3) throw e; await new Promise(ok => setTimeout(ok, 700 * i)) }
   }
-  const out = new Uint8Array(n)
-  let o = 0
-  for (const p of parts) { out.set(p, o); o += p.length }
-  return out
 }
 
+const get = file => fetch(`${BASE}${file}?v=${__V__}`).then(r => { if (!r.ok) throw new Error(`${file}: ${r.status}`); return r })
+
+const fetchBytes = (file, size, onBytes) => retry(async () => {
+  const res = await get(file)
+  if (!res.body || !onBytes) return new Uint8Array(await res.arrayBuffer())
+  const reader = res.body.getReader(), out = new Uint8Array(size)
+  let n = 0
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      if (n + value.length > size) throw new Error(`${file}: больше ${size} байт`)
+      out.set(value, n)
+      n += value.length
+      onBytes(value.length)
+    }
+    if (n !== size) throw new Error(`${file}: ${n} байт из ${size}`)
+    return out
+  } catch (e) { onBytes(-n); throw e }
+})
+
 export async function loadManifest() {
-  const [atlas] = await Promise.all([fetch(`${BASE}atlas.json?v=${__V__}`).then(r => { if (!r.ok) throw new Error(`atlas.json: ${r.status}`); return r.json() }), MeshoptDecoder.ready])
+  const [atlas] = await Promise.all([retry(() => get('atlas.json').then(r => r.json())), MeshoptDecoder.ready])
   return atlas
 }
 
@@ -48,7 +56,7 @@ export async function loadVessels(atlas) {
 /** Одна часть геометрии: позиции в метрах, нормали, затенение, волокна, индексы. */
 export async function loadChunk(atlas, name, onBytes) {
   const c = atlas.chunks[name]
-  const src = await fetchBytes(name + '.bin', onBytes)
+  const src = await fetchBytes(name + '.bin', c.bytes, onBytes)
   const cut = []
   let o = 0
   for (const l of c.len) { cut.push(src.subarray(o, o + l)); o += l }
